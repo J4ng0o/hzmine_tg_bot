@@ -19,8 +19,8 @@ print(f"DEBUG: BOT_TOKEN set={bool(BOT_TOKEN)}, ADMIN_ID={ADMIN_ID}")
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
-# Множество chat_id, которые сейчас в процессе подачи заявки
-waiting_for_application = set()
+# Храним chat_id и выбранный тип заявки: {chat_id: "Название типа"}
+waiting_for_application = {}
 
 # Храним ID сообщений с новостным каналом, чтобы удалять их при переходе
 last_channel_msg = {}
@@ -50,15 +50,51 @@ RULES_TEXT = (
     "заглядывать в вики в этом же боте или просто обращаться за помощью к другим игрокам."
 )
 
-APPLICATION_EXAMPLE = (
-    "📝 <b>Пример заявки:</b>\n\n"
-    "1. Ваш никнейм:\n"
-    "2. Некоторые пожелания или цели игры на сервере:\n"
-    "3. Опыт игры на подобных SMP серверах (если есть):\n"
-    "4. Почему хочешь играть именно у нас?\n\n"
-    "<b>Отправь следующим сообщением свой заполненный текст.</b>\n"
-    "Или нажми «Отмена», чтобы вернуться в меню."
+# --- НОВЫЕ ТЕКСТЫ ДЛЯ ТИПОВ ЗАЯВОК ---
+APPLY_MENU_TEXT = (
+    "Выбери тип заявки, которую хочешь отправить:\n\n"
+    "🔹 <b>Подать жалобу</b> — если ты столкнулся с нарушением правил, читерством или токсичным поведением другого игрока. Опиши ситуацию и приложи доказательства (никнеймы, время).\n\n"
+    "🔹 <b>Подать заявку на вступление</b> — классическая анкета для новых игроков, желающих попасть на сервер. Расскажи о себе и своих целях.\n\n"
+    "🔹 <b>Предложить идею</b> — если у тебя есть предложение по улучшению сервера, новый ивент или механика. Мы всегда рады конструктиву!"
 )
+
+APPLICATION_TYPES = {
+    "apply_complaint": {
+        "title": "Жалоба",
+        "example": (
+            "📝 <b>Пример жалобы:</b>\n\n"
+            "1. Никнейм нарушителя:\n"
+            "2. В чём заключается нарушение (читы, гриферство, оскорбления):\n"
+            "3. Время и место происшествия:\n"
+            "4. Свидетели (если есть):\n\n"
+            "<b>Отправь следующим сообщением свой текст жалобы.</b>\n"
+            "Или нажми «Отмена», чтобы вернуться в меню."
+        )
+    },
+    "apply_join": {
+        "title": "Заявка на вступление",
+        "example": (
+            "📝 <b>Пример заявки:</b>\n\n"
+            "1. Ваш никнейм:\n"
+            "2. Некоторые пожелания или цели игры на сервере:\n"
+            "3. Опыт игры на подобных SMP серверах (если есть):\n"
+            "4. Почему хочешь играть именно у нас?\n\n"
+            "<b>Отправь следующим сообщением свой заполненный текст.</b>\n"
+            "Или нажми «Отмена», чтобы вернуться в меню."
+        )
+    },
+    "apply_idea": {
+        "title": "Идея",
+        "example": (
+            "📝 <b>Пример идеи:</b>\n\n"
+            "1. Суть твоего предложения:\n"
+            "2. Какую проблему это решит или что улучшит:\n"
+            "3. Примерная реализация (по желанию):\n\n"
+            "<b>Отправь следующим сообщением свой текст идеи.</b>\n"
+            "Или нажми «Отмена», чтобы вернуться в меню."
+        )
+    }
+}
 
 
 def get_wiki():
@@ -120,7 +156,7 @@ def send_main_menu(chat_id, delete_msg_id=None):
 
 @bot.message_handler(commands=['start'])
 def start_cmd(message):
-    waiting_for_application.discard(message.chat.id)
+    waiting_for_application.pop(message.chat.id, None)
     # Удаляем старое сообщение с каналом, если оно было
     safe_delete(message.chat.id, last_channel_msg.get(message.chat.id))
     send_main_menu(message.chat.id)
@@ -130,10 +166,13 @@ def start_cmd(message):
 def process_application(message):
     user = message.from_user
     username = f"@{user.username}" if user.username else "нет username"
+    
+    # Получаем выбранный тип заявки
+    app_type = waiting_for_application[message.chat.id]
 
     # ВАЖНО: Мы отказываемся от parse_mode, чтобы символы _, *, < и т.д. не ломали отправку
     admin_text = (
-        f"📩 НОВАЯ ЗАЯВКА!\n\n"
+        f"📩 НОВАЯ ЗАЯВКА [{app_type.upper()}]!\n\n"
         f"От: {user.first_name} ({username})\n"
         f"ID: {user.id}\n\n"
         f"Текст заявки:\n{message.text}"
@@ -148,7 +187,7 @@ def process_application(message):
         # 1. Пытаемся отправить чистым текстом (без HTML/Markdown)
         bot.send_message(ADMIN_ID, admin_text)
         bot.send_message(message.chat.id, "✅ Заявка отправлена администрации.")
-        waiting_for_application.discard(message.chat.id)
+        waiting_for_application.pop(message.chat.id, None)
         
     except Exception as e:
         print(f"!!! ОШИБКА ОТПРАВКИ ТЕКСТОМ: {repr(e)}")
@@ -161,7 +200,7 @@ def process_application(message):
                 bot.send_document(ADMIN_ID, f, caption="📩 Новая заявка (отправлено файлом из-за спецсимволов)")
             
             bot.send_message(message.chat.id, "✅ Заявка отправлена администрации.")
-            waiting_for_application.discard(message.chat.id)
+            waiting_for_application.pop(message.chat.id, None)
             
             # Удаляем временный файл
             if os.path.exists("application.txt"):
@@ -221,18 +260,55 @@ def callbacks(call):
         safe_delete(call.message.chat.id, call.message.message_id)
         bot.answer_callback_query(call.id)
 
-    # --- Подать заявку ---
+    # --- Подать заявку (МЕНЮ ВЫБОРА ТИПА) ---
     elif call.data == "apply":
         photo = os.path.join("images", "apply.png")
-        markup = types.InlineKeyboardMarkup().add(types.InlineKeyboardButton("Отмена", callback_data="back"))
+        
+        # Создаем кнопки для выбора типа
+        markup = types.InlineKeyboardMarkup(row_width=1)
+        markup.add(
+            types.InlineKeyboardButton("Подать жалобу", callback_data="app_type_complaint"),
+            types.InlineKeyboardButton("Подать заявку на вступление", callback_data="app_type_join"),
+            types.InlineKeyboardButton("Предложить идею", callback_data="app_type_idea"),
+            types.InlineKeyboardButton("Отмена", callback_data="back")
+        )
         
         if os.path.exists(photo):
             with open(photo, 'rb') as f:
-                bot.send_photo(call.message.chat.id, f, caption=APPLICATION_EXAMPLE, parse_mode='HTML', reply_markup=markup)
+                bot.send_photo(call.message.chat.id, f, caption=APPLY_MENU_TEXT, parse_mode='HTML', reply_markup=markup)
         else:
-            bot.send_message(call.message.chat.id, APPLICATION_EXAMPLE, parse_mode='HTML', reply_markup=markup)
+            bot.send_message(call.message.chat.id, APPLY_MENU_TEXT, parse_mode='HTML', reply_markup=markup)
                 
-        waiting_for_application.add(call.message.chat.id)
+        safe_delete(call.message.chat.id, call.message.message_id)
+        bot.answer_callback_query(call.id)
+
+    # --- Выбор конкретного типа заявки ---
+    elif call.data.startswith("app_type_"):
+        type_key = call.data.replace("app_type_", "")
+        
+        # Определяем ключ для словаря APPLICATION_TYPES
+        if type_key == "complaint":
+            app_key = "apply_complaint"
+        elif type_key == "join":
+            app_key = "apply_join"
+        elif type_key == "idea":
+            app_key = "apply_idea"
+        else:
+            bot.answer_callback_query(call.id, "Неизвестный тип заявки.")
+            return
+
+        app_data = APPLICATION_TYPES[app_key]
+        
+        # Сохраняем выбранный тип для этого чата
+        waiting_for_application[call.message.chat.id] = app_data["title"]
+        
+        # Отправляем пример заполнения
+        markup = types.InlineKeyboardMarkup().add(types.InlineKeyboardButton("Отмена", callback_data="back"))
+        
+        # Здесь можно использовать ту же картинку apply.png или подгружать разные,
+        # но пока используем текст, чтобы не плодить лишние файлы
+        bot.send_message(call.message.chat.id, app_data["example"], parse_mode='HTML', reply_markup=markup)
+        
         safe_delete(call.message.chat.id, call.message.message_id)
         bot.answer_callback_query(call.id)
 
@@ -375,7 +451,8 @@ def callbacks(call):
 
     # --- Назад в главное меню / Отмена заявки ---
     elif call.data == "back":
-        waiting_for_application.discard(call.message.chat.id)
+        # Очищаем состояние ожидания заявки
+        waiting_for_application.pop(call.message.chat.id, None)
         send_main_menu(call.message.chat.id, delete_msg_id=call.message.message_id)
         bot.answer_callback_query(call.id)
 
