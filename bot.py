@@ -60,7 +60,7 @@ APPLY_MENU_TEXT = (
 
 APPLICATION_TYPES = {
     "apply_complaint": {
-        "title": "Жалоба",
+        "title": "Подать жалобу",
         "example": (
             "📝 <b>Пример жалобы:</b>\n\n"
             "1. Никнейм нарушителя:\n"
@@ -72,7 +72,7 @@ APPLICATION_TYPES = {
         )
     },
     "apply_join": {
-        "title": "Заявка на вступление",
+        "title": "Подать заявку на вступление",
         "example": (
             "📝 <b>Пример заявки:</b>\n\n"
             "1. Ваш никнейм:\n"
@@ -84,7 +84,7 @@ APPLICATION_TYPES = {
         )
     },
     "apply_idea": {
-        "title": "Идея",
+        "title": "Предложить идею",
         "example": (
             "📝 <b>Пример идеи:</b>\n\n"
             "1. Суть твоего предложения:\n"
